@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculadora: Método CG y SOR paso a paso</title>
+<style>
+body {
+    background: linear-gradient(to right, #2c5364, #203a43, #0f2027);
+    color: #fff;
+    font-family: 'Segoe UI', sans-serif;
+    padding: 20px;
+}
+.container {
+    background: rgba(255,255,255,0.1);
+    border-radius: 15px;
+    padding: 20px;
+    width: 85%;
+    margin: auto;
+    box-shadow: 0 0 15px rgba(0,0,0,0.5);
+}
+textarea {
+    width: 100%;
+    height: 80px;
+    border-radius: 8px;
+    border: none;
+    padding: 5px;
+    margin-bottom: 10px;
+}
+button {
+    background-color: #00bcd4;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    color: white;
+    font-size: 16px;
+    margin: 10px;
+}
+button:hover { background-color: #0097a7; }
+.resultado {
+    background: rgba(255,255,255,0.15);
+    border-radius: 10px;
+    padding: 15px;
+    text-align: left;
+    margin-top: 20px;
+}
+.iter {
+    background: rgba(255,255,255,0.1);
+    border-left: 4px solid #00e676;
+    padding: 8px;
+    margin: 8px 0;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🔢 Calculadora: Métodos Iterativos (CG y SOR)</h1>
+    <p>Introduce la matriz A y el vector b (usa “;” para filas y “,” para columnas):</p>
+
+    <label>Matriz A:</label>
+    <textarea id="matrizA">5 -1 -1 -1; -1 5 -1 -1; -1 -1 5 -1; -1 -1 -1 5</textarea>
+
+    <label>Vector b:</label>
+    <textarea id="vectorB">50,70,60,80</textarea>
+
+    <label>Factor ω (para SOR):</label>
+    <input type="number" id="omega" value="1.1" step="0.1">
+
+    <br>
+    <button onclick="resolverCG()">Resolver con Gradiente Conjugado</button>
+    <button onclick="resolverSOR()">Resolver con SOR</button>
+
+    <div id="procedimiento" class="resultado"></div>
+</div>
+
+<script>
+// ========== Funciones auxiliares ==========
+function textoAMatriz(texto) {
+    return texto.trim().split(";").map(fila => fila.trim().split(/\s+/).map(Number));
+}
+function textoAVector(texto) {
+    return texto.trim().split(",").map(Number);
+}
+function norma(v) {
+    return Math.sqrt(v.reduce((a,b) => a + b*b, 0));
+}
+function matVec(A, v) {
+    return A.map(f => f.reduce((s,aij,j) => s + aij*v[j], 0));
+}
+function sumaVec(a,b){ return a.map((v,i)=>v+b[i]); }
+function restaVec(a,b){ return a.map((v,i)=>v-b[i]); }
+function escalarVec(c,v){ return v.map(val=>c*val); }
+function dot(a,b){ return a.reduce((s,v,i)=>s+v*b[i],0); }
+
+// ========== Método del Gradiente Conjugado ==========
+function resolverCG(){
+    let A = textoAMatriz(document.getElementById("matrizA").value);
+    let b = textoAVector(document.getElementById("vectorB").value);
+    let n = b.length;
+    let x = Array(n).fill(0);
+    let r = restaVec(b, matVec(A,x));
+    let p = r.slice();
+    let tol = 1e-10, maxIter = 100;
+    let proc = `<h2>Método del Gradiente Conjugado (CG)</h2>`;
+    
+    for(let k=0;k<maxIter;k++){
+        let Ap = matVec(A,p);
+        let alpha = dot(r,r)/dot(p,Ap);
+        x = sumaVec(x, escalarVec(alpha,p));
+        let r_new = restaVec(r, escalarVec(alpha,Ap));
+        proc += `<div class='iter'><b>Iteración ${k+1}:</b><br>
+        α = ${alpha.toFixed(6)}<br>
+        x = [${x.map(v=>v.toFixed(6)).join(", ")}]<br>
+        ||r|| = ${norma(r_new).toExponential(4)}<br></div>`;
+        if(norma(r_new)<tol){ break; }
+        let beta = dot(r_new,r_new)/dot(r,r);
+        p = sumaVec(r_new, escalarVec(beta,p));
+        r = r_new;
+    }
+    proc += `<b>Resultado final:</b> [${x.map(v=>v.toFixed(6)).join(", ")}]`;
+    document.getElementById("procedimiento").innerHTML = proc;
+}
+
+// ========== Método de Sobrerrelajación Sucesiva ==========
+function resolverSOR(){
+    let A = textoAMatriz(document.getElementById("matrizA").value);
+    let b = textoAVector(document.getElementById("vectorB").value);
+    let w = parseFloat(document.getElementById("omega").value);
+    let n = b.length;
+    let x = Array(n).fill(0);
+    let tol = 1e-10, maxIter = 1000;
+    let proc = `<h2>Método SOR (ω = ${w})</h2>`;
+    
+    for(let k=0;k<maxIter;k++){
+        let x_old = x.slice();
+        for(let i=0;i<n;i++){
+            let suma = 0;
+            for(let j=0;j<n;j++){
+                if(j!=i) suma += A[i][j]*x[j];
+            }
+            x[i] = (1-w)*x[i] + (w/A[i][i])*(b[i]-suma);
+        }
+        let r = restaVec(b, matVec(A,x));
+        proc += `<div class='iter'><b>Iteración ${k+1}:</b><br>
+        x = [${x.map(v=>v.toFixed(6)).join(", ")}]<br>
+        ||r|| = ${norma(r).toExponential(4)}<br></div>`;
+        if(norma(restaVec(x,x_old))<tol){ break; }
+    }
+    proc += `<b>Resultado final:</b> [${x.map(v=>v.toFixed(6)).join(", ")}]`;
+    document.getElementById("procedimiento").innerHTML = proc;
+}
+</script>
+</body>
+</html>
